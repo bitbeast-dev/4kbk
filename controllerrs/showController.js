@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 import cloudinary from "../cloudinary/cloud.js";
 
@@ -9,7 +8,7 @@ const getShowcase = (req, res) => {
         if (err) {
             res.status(500).json({ error: err.message });
         } else {
-            res.json(result);
+            res.json(result.rows);
         }
     });
 };
@@ -19,8 +18,8 @@ const createShowcase = async (req, res) => {
     const {description } = req.body;
     const files=req.files;
 
-     if(!files){
-        console.log("No data found")
+     if(!files || files.length === 0){
+        return res.status(400).json({ error: "No files provided" });
     }
 
     // const values=files.map((file)=>{
@@ -52,12 +51,15 @@ const createShowcase = async (req, res) => {
    
     
     
-    const sql = "INSERT INTO showcase (image, title,description) VALUES ?";
-    db.query(sql, [values], (err, result) => {
+    const placeholders = values.map((_, index) => `($${index * 3 + 1}, $${index * 3 + 2}, $${index * 3 + 3})`).join(', ');
+    const sql = `INSERT INTO showcase (title, description, image) VALUES ${placeholders}`;
+    const flatValues = values.flat();
+    
+    db.query(sql, flatValues, (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
         } else {
-            res.status(201).json({ id: result.insertId, ...req.body });
+            res.status(201).json({ message: "Showcase created successfully", count: result.rowCount });
         }
     });
 };
@@ -66,11 +68,11 @@ const createShowcase = async (req, res) => {
 const updateShowcase = (req, res) => {
     const { id } = req.params;
     const { title, description } = req.body;
-    const sql = "UPDATE showcase SET title = ?, description = ? WHERE id = ?";
-    db.query(sql, [title, description,id], (err, result) => {
+    const sql = "UPDATE showcase SET title = $1, description = $2 WHERE id = $3";
+    db.query(sql, [title, description, id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
             res.json({ id: id, ...req.body });
@@ -81,15 +83,14 @@ const updateShowcase = (req, res) => {
 // Delete showcase item
 const deleteShowcase = (req, res) => {
     const { id } = req.params;
-    const sql = "DELETE FROM showcase WHERE id = ?";
+    const sql = "DELETE FROM showcase WHERE id = $1";
     db.query(sql, [id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
-            
-            res.json({message:"data successfully deleted"})
+            res.json({message:"data successfully deleted"});
         }
     });
 };
@@ -100,8 +101,7 @@ const truncateshowCase = (req, res) => {
   db.query(sql, (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
 
-    // No need to check affectedRows because TRUNCATE always returns 0
-    res.json({ message: "All products successfully deleted" });
+    res.json({ message: "All showcase items successfully deleted" });
   });
 };
 export { getShowcase, createShowcase, updateShowcase, deleteShowcase ,truncateshowCase};

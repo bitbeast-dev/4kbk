@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 import cloudinary from "../cloudinary/cloud.js";
 import fs from "fs";
@@ -8,7 +7,7 @@ const getProducts = (req, res) => {
   const sql = "SELECT * FROM products ORDER BY created_at DESC";
   db.query(sql, (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
-    res.json(result);
+    res.json(result.rows);
   });
 };
 
@@ -40,26 +39,16 @@ const createProducts = async (req, res) => {
       return [result.secure_url, title, description, price, features, style, quantity, category];
     });
 
-    const sql = "INSERT INTO products (image, title, description, price, features, style, quantity, category) VALUES ?";
-    db.query(sql, [values], (err, result) => {
+    const placeholders = values.map((_, index) => `($${index * 8 + 1}, $${index * 8 + 2}, $${index * 8 + 3}, $${index * 8 + 4}, $${index * 8 + 5}, $${index * 8 + 6}, $${index * 8 + 7}, $${index * 8 + 8})`).join(', ');
+    const sql = `INSERT INTO products (image, title, description, price, features, style, quantity, category) VALUES ${placeholders}`;
+    const flatValues = values.flat();
+    
+    db.query(sql, flatValues, (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
-
-      const insertedItems = values.map((val, i) => ({
-        id: result.insertId + i,
-        image: val[0],
-        title: val[1],
-        description: val[2],
-        price: val[3],
-        features: val[4],
-        style: val[5],
-        quantity: val[6],
-        category: val[7],
-      }));
 
       res.status(201).json({
         message: "Products uploaded successfully",
-        insertedRows: result.affectedRows,
-        data: insertedItems,
+        insertedRows: result.rowCount,
       });
     });
   } catch (error) {
@@ -77,10 +66,10 @@ const createProducts = async (req, res) => {
 const updateProducts = (req, res) => {
   const { id } = req.params;
   const { description, price, category } = req.body;
-  const sql = "UPDATE products SET description = ?, price = ?, category = ? WHERE id = ?";
+  const sql = "UPDATE products SET description = $1, price = $2, category = $3 WHERE id = $4";
   db.query(sql, [description, price, category, id], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
-    if (result.affectedRows === 0) return res.status(404).json({ error: "Record not found" });
+    if (result.rowCount === 0) return res.status(404).json({ error: "Record not found" });
     res.json({ message: "Product updated successfully", id, description, price, category });
   });
 };
@@ -88,10 +77,10 @@ const updateProducts = (req, res) => {
 // Delete product
 const deleteProducts = (req, res) => {
   const { id } = req.params;
-  const sql = "DELETE FROM products WHERE id = ?";
+  const sql = "DELETE FROM products WHERE id = $1";
   db.query(sql, [id], (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
-    if (result.affectedRows === 0) return res.status(404).json({ error: "Record not found" });
+    if (result.rowCount === 0) return res.status(404).json({ error: "Record not found" });
     res.json({ message: "Product successfully deleted" });
   });
 };
@@ -101,7 +90,6 @@ const truncateProducts = (req, res) => {
   db.query(sql, (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
 
-    // No need to check affectedRows because TRUNCATE always returns 0
     res.json({ message: "All products successfully deleted" });
   });
 };

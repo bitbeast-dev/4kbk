@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 import cloudinary from "../cloudinary/cloud.js";
 
@@ -9,7 +8,7 @@ const getMission = (req, res) => {
         if (err) {
             res.status(500).json({ error: err.message });
         } else {
-            res.json(result);
+            res.json(result.rows);
         }
     });
 };
@@ -42,10 +41,13 @@ const createMission = async (req, res) => {
       return [fileTitle, description || "", result.secure_url];
     });
 
-    const sql = "INSERT INTO mission (title_of_section, description, image) VALUES ?";
-    db.query(sql, [values], (err, result) => {
+    const placeholders = values.map((_, index) => `($${index * 3 + 1}, $${index * 3 + 2}, $${index * 3 + 3})`).join(', ');
+    const sql = `INSERT INTO mission (title_of_section, description, image) VALUES ${placeholders}`;
+    const flatValues = values.flat();
+    
+    db.query(sql, flatValues, (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
-      res.status(201).json({ id: result.insertId, ...req.body });
+      res.status(201).json({ message: "Mission created successfully", count: result.rowCount });
     });
   } catch (err) {
     console.error(err);
@@ -56,12 +58,12 @@ const createMission = async (req, res) => {
 // Update mission item
 const updateMission = (req, res) => {
     const { id } = req.params;
-    const { image,description } = req.body;
-    const sql = "UPDATE mission SET image =? ,description = ? WHERE id = ?";
-    db.query(sql, [image,description], (err, result) => {
+    const { image, description } = req.body;
+    const sql = "UPDATE mission SET image = $1, description = $2 WHERE id = $3";
+    db.query(sql, [image, description, id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
             res.json({ id: id, ...req.body });
@@ -72,15 +74,14 @@ const updateMission = (req, res) => {
 // Delete mission item
 const deleteMission = (req, res) => {
     const { id } = req.params;
-    const sql = "DELETE FROM mission WHERE id = ?";
+    const sql = "DELETE FROM mission WHERE id = $1";
     db.query(sql, [id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
-            
-            res.json({message:"data successfully deleted"})
+            res.json({message:"data successfully deleted"});
         }
     });
 };

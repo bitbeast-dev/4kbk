@@ -1,11 +1,14 @@
-import mysql2 from "mysql2";
+import pkg from 'pg';
 import chalk from "chalk";
 
-const db = mysql2.createConnection({
+const { Pool } = pkg;
+
+const db = new Pool({
     host: "localhost",
-    user: "root",
+    user: "postgres",
     password: "",
-    database: "4k"
+    database: "4k",
+    port: 5432
 });
 
 db.connect((err) => {

@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 import cloudinary from "../cloudinary/cloud.js";
 
@@ -9,7 +8,7 @@ const getcustomer = (req, res) => {
         if (err) {
             res.status(500).json({ error: err.message });
         } else {
-            res.json(result);
+            res.json(result.rows);
         }
     });
 };
@@ -54,12 +53,15 @@ const createcustomer =async (req, res) => {
 
 
        
-    const sql = "INSERT INTO partner (image,title_name,description) VALUES ?";
-    db.query(sql, [values], (err, result) => {
+    const placeholders = values.map((_, index) => `($${index * 3 + 1}, $${index * 3 + 2}, $${index * 3 + 3})`).join(', ');
+    const sql = `INSERT INTO partner (title_name, description, image) VALUES ${placeholders}`;
+    const flatValues = values.flat();
+    
+    db.query(sql, flatValues, (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
         } else {
-            res.status(201).json({ id: result.insertId, ...req.body });
+            res.status(201).json({ message: "Partners created successfully", count: result.rowCount });
         }
     });
 };
@@ -68,11 +70,11 @@ const createcustomer =async (req, res) => {
 const updatecustomer = (req, res) => {
     const { id } = req.params;
     const { description} = req.body;
-    const sql = "UPDATE partner SET  description = ? WHERE id = ?";
-    db.query(sql, [description,id], (err, result) => {
+    const sql = "UPDATE partner SET description = $1 WHERE id = $2";
+    db.query(sql, [description, id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
             res.json({ id: id, ...req.body });
@@ -83,15 +85,14 @@ const updatecustomer = (req, res) => {
 // Delete home item
 const deletecustomer = (req, res) => {
     const { id } = req.params;
-    const sql = "DELETE FROM partner WHERE id = ?";
+    const sql = "DELETE FROM partner WHERE id = $1";
     db.query(sql, [id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
-            
-            res.json({message:"data successfully deleted"})
+            res.json({message:"data successfully deleted"});
         }
     });
 };

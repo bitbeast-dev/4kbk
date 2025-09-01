@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 import cloudinary from "../cloudinary/cloud.js";
 import fs from "fs";
@@ -10,7 +9,7 @@ const getHome = (req, res) => {
     if (err) {
       res.status(500).json({ error: err.message });
     } else {
-      res.json(result);
+      res.json(result.rows);
     }
   });
 };
@@ -46,15 +45,18 @@ const createHome = async (req, res) => {
       return [title, description || "", result.secure_url];
     });
 
-    const sql = "INSERT INTO home (title, description, image) VALUES ?";
-    db.query(sql, [values], (err, result) => {
+    const placeholders = values.map((_, index) => `($${index * 3 + 1}, $${index * 3 + 2}, $${index * 3 + 3})`).join(', ');
+    const sql = `INSERT INTO home (title, description, image) VALUES ${placeholders}`;
+    const flatValues = values.flat();
+    
+    db.query(sql, flatValues, (err, result) => {
       if (err) {
-        console.error("MySQL insert error:", err);
+        console.error("PostgreSQL insert error:", err);
         return res.status(500).json({ error: err.message });
       }
       res.status(201).json({
         message: "Images uploaded successfully",
-        insertedRows: result.affectedRows,
+        insertedRows: result.rowCount,
       });
     });
   } catch (error) {
@@ -73,14 +75,14 @@ const updateHome = (req, res) => {
   const { id } = req.params;
   const { description } = req.body;
 
-  const sql = "UPDATE home SET description = ? WHERE id = ?";
+  const sql = "UPDATE home SET description = $1 WHERE id = $2";
   db.query(sql, [description, id], (err, result) => {
     if (err) {
       console.error("Database error:", err);
       return res.status(500).json({ error: err.message });
     }
 
-    if (result.affectedRows === 0) {
+    if (result.rowCount === 0) {
       return res.status(404).json({ error: "Record not found" });
     }
 
@@ -95,11 +97,11 @@ const updateHome = (req, res) => {
 // Delete home item
 const deleteHome = (req, res) => {
   const { id } = req.params;
-  const sql = "DELETE FROM home WHERE id = ?";
+  const sql = "DELETE FROM home WHERE id = $1";
   db.query(sql, [id], (err, result) => {
     if (err) {
       res.status(500).json({ error: err.message });
-    } else if (result.affectedRows === 0) {
+    } else if (result.rowCount === 0) {
       res.status(404).json({ error: "Record not found" });
     } else {
       res.json({ message: "Data successfully deleted" });
@@ -112,7 +114,6 @@ const truncateHome = (req, res) => {
   db.query(sql, (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
 
-    // No need to check affectedRows because TRUNCATE always returns 0
     res.json({ message: "All products successfully deleted" });
   });
 };

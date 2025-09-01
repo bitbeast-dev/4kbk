@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 import cloudinary from "../cloudinary/cloud.js";
 
@@ -9,7 +8,7 @@ const getValues = (req, res) => {
         if (err) {
             res.status(500).json({ error: err.message });
         } else {
-            res.json(result);
+            res.json(result.rows);
         }
     });
 };
@@ -51,13 +50,15 @@ const createValues = async(req, res) => {
                originalName.substring(0, originalName.lastIndexOf(".")) ||
                originalName;
        
-             return [description || "", result.secure_url];
+             return [result.secure_url, description || ""];
            });
        
 
-    const sql = "INSERT INTO `4k_values` (`image`, `description`   ) VALUES ?";
+    const placeholders = values.map((_, index) => `($${index * 2 + 1}, $${index * 2 + 2})`).join(', ');
+    const sql = `INSERT INTO "4k_values" (image, description) VALUES ${placeholders}`;
+    const flatValues = values.flat();
 
-    db.query(sql, [values], (err, result) => {
+    db.query(sql, flatValues, (err, result) => {
         if (err) {
             console.error("Database error:", err);
             return res.status(500).json({ error: err });
@@ -65,7 +66,7 @@ const createValues = async(req, res) => {
 
         res.status(201).json({
             message: "Values inserted successfully",
-            insertedRows: result.affectedRows
+            insertedRows: result.rowCount
         });
     });
 };
@@ -74,11 +75,11 @@ const createValues = async(req, res) => {
 const updateValues = (req, res) => {
     const { id } = req.params;
     const { image,description } = req.body;
-    const sql = "UPDATE 4k_values SET image =? ,description = ? WHERE id = ?";
-    db.query(sql, [image,description], (err, result) => {
+    const sql = "UPDATE \"4k_values\" SET image = $1, description = $2 WHERE id = $3";
+    db.query(sql, [image, description, id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
             res.json({ id: id, ...req.body });
@@ -89,15 +90,14 @@ const updateValues = (req, res) => {
 // Delete 4k_values item
 const deleteValues = (req, res) => {
     const { id } = req.params;
-    const sql = "DELETE FROM 4k_values WHERE id = ?";
+    const sql = "DELETE FROM \"4k_values\" WHERE id = $1";
     db.query(sql, [id], (err, result) => {
         if (err) {
             res.status(500).json({ error: err.message });
-        } else if (result.affectedRows === 0) {
+        } else if (result.rowCount === 0) {
             res.status(404).json({ error: "Record not found" });
         } else {
-            
-            res.json({message:"data successfully deleted"})
+            res.json({message:"data successfully deleted"});
         }
     });
 };

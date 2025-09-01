@@ -10,7 +10,7 @@ const createAccount = async (req, res) => {
     db.query(checkSql, async (err, result) => {
         if (err) throw err;
 
-        if (result[0].count > 0) {
+        if (result.rows[0].count > 0) {
             return res.status(400).json({ message: "Admin account already exists" });
         }
 
@@ -18,7 +18,7 @@ const createAccount = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         // Insert new admin
-        const sql = "INSERT INTO admin(fname, lname, email, password, access_code) VALUES (?,?,?,?,?)";
+        const sql = "INSERT INTO admin(fname, lname, email, password, access_code) VALUES ($1,$2,$3,$4,$5)";
         db.query(sql, [firstname, lastname, email, hashedPassword, accesscode], (err, result) => {
             if (err) throw err;
             res.status(200).json({ message: "Admin account successfully created", data: result });
@@ -30,11 +30,11 @@ const createAccount = async (req, res) => {
 const loginAccount = (req, res) => {
   const { email, password } = req.body;
 
-  db.query("SELECT * FROM admin WHERE email = ?", [email], async (err, results) => {
+  db.query("SELECT * FROM admin WHERE email = $1", [email], async (err, results) => {
     if (err) return res.status(500).json({ message: "Server error" });
-    if (results.length === 0) return res.status(404).json({ message: "Admin not found" });
+    if (results.rows.length === 0) return res.status(404).json({ message: "Admin not found" });
 
-    const admin = results[0];
+    const admin = results.rows[0];
 
     // Check if account is locked
     if (admin.is_locked) {
@@ -44,7 +44,7 @@ const loginAccount = (req, res) => {
     const match = await bcrypt.compare(password, admin.password);
     if (!match) {
       // Lock account after wrong attempt
-      db.query("UPDATE admin SET is_locked = 1 WHERE email = ?", [email], (err2, result) => {
+      db.query("UPDATE admin SET is_locked = true WHERE email = $1", [email], (err2, result) => {
         if (err2) console.error(err2);
         console.log("Lock result:", result);
       });
@@ -65,7 +65,7 @@ const checkAdmin = (req, res) => {
         return res.status(400).json({ message: "Email and password are required" });
     }
 
-    const sql = "SELECT * FROM admin WHERE email = ?";
+    const sql = "SELECT * FROM admin WHERE email = $1";
 
     db.query(sql, [email], async (err, results) => {
         if (err) {
@@ -73,14 +73,14 @@ const checkAdmin = (req, res) => {
             return res.status(500).json({ message: "Server error" });
         }
 
-        if (results.length === 0) {
+        if (results.rows.length === 0) {
             return res.status(401).json({ message: "Invalid email or password" });
         }
 
-        const admin = results[0];
+        const admin = results.rows[0];
 
         // Check if account is locked
-        if (admin.isLocked) {
+        if (admin.is_locked) {
             return res.status(403).json({ message: "Account is locked due to failed login attempts" });
         }
 
@@ -89,7 +89,7 @@ const checkAdmin = (req, res) => {
 
             if (!match) {
                 // Optional: lock the account immediately after 1 wrong attempt
-                const lockSql = "UPDATE admin SET isLocked = 1 WHERE id = ?";
+                const lockSql = "UPDATE admin SET is_locked = true WHERE id = $1";
                 db.query(lockSql, [admin.id], (lockErr) => {
                     if (lockErr) console.error("Error locking admin:", lockErr);
                 });
@@ -113,19 +113,19 @@ const unlockAdmin = (req, res) => {
   const { email, password } = req.body;
 
   // Step 1: Find admin by email
-  const findSql = "SELECT * FROM admin WHERE email = ?";
+  const findSql = "SELECT * FROM admin WHERE email = $1";
   db.query(findSql, [email], async (err, results) => {
     if (err) return res.status(500).json({ message: "Server error" });
-    if (results.length === 0) return res.status(404).json({ message: "Admin not found" });
+    if (results.rows.length === 0) return res.status(404).json({ message: "Admin not found" });
 
-    const admin = results[0];
+    const admin = results.rows[0];
 
     // Step 2: Compare password
     const match = await bcrypt.compare(password, admin.password);
     if (!match) return res.status(401).json({ message: "Incorrect password" });
 
     // Step 3: Unlock account
-    const unlockSql = "UPDATE admin SET is_locked = 0 WHERE email = ?";
+    const unlockSql = "UPDATE admin SET is_locked = false WHERE email = $1";
     db.query(unlockSql, [email], (err2, result) => {
       if (err2) return res.status(500).json({ message: "Server error" });
       res.status(200).json({ message: "Account unlocked successfully", data: result });

@@ -1,4 +1,3 @@
-import mysql2 from "mysql2";
 import db from "../config/db.js";
 
 // ✅ Get all internship items
@@ -8,7 +7,7 @@ const getInternship = (req, res) => {
         if (err) {
             return res.status(500).json({ error: err.message });
         }
-        res.json(result);
+        res.json(result.rows);
     });
 };
 
@@ -16,12 +15,12 @@ const getInternship = (req, res) => {
 const createInternship = (req, res) => {
     const { title, description, requirement, duration } = req.body;
 
-    const sql = "INSERT INTO internship (title, description, requirement, duration) VALUES (?, ?, ?, ?)";
+    const sql = "INSERT INTO internship (title, description, requirement, duration) VALUES ($1, $2, $3, $4) RETURNING id";
     db.query(sql, [title, description, requirement, duration], (err, result) => {
         if (err) {
             return res.status(500).json({ error: err.message });
         }
-        res.status(201).json({ id: result.insertId, ...req.body });
+        res.status(201).json({ id: result.rows[0].id, ...req.body });
     });
 };
 
@@ -30,12 +29,12 @@ const updateInternship = (req, res) => {
     const { id } = req.params;
     const { icon, title, description, requirement, duration } = req.body;
 
-    const sql = "UPDATE internship SET icon = ?, title = ?, description = ?, requirement = ?, duration = ? WHERE id = ?";
+    const sql = "UPDATE internship SET icon = $1, title = $2, description = $3, requirement = $4, duration = $5 WHERE id = $6";
     db.query(sql, [icon, title, description, requirement, duration, id], (err, result) => {
         if (err) {
             return res.status(500).json({ error: err.message });
         }
-        if (result.affectedRows === 0) {
+        if (result.rowCount === 0) {
             return res.status(404).json({ error: "Record not found" });
         }
         res.json({ id: id, ...req.body });
@@ -45,12 +44,12 @@ const updateInternship = (req, res) => {
 // ✅ Delete internship item
 const deleteInternship = (req, res) => {
     const { id } = req.params;
-    const sql = "DELETE FROM internship WHERE id = ?";
+    const sql = "DELETE FROM internship WHERE id = $1";
     db.query(sql, [id], (err, result) => {
         if (err) {
             return res.status(500).json({ error: err.message });
         }
-        if (result.affectedRows === 0) {
+        if (result.rowCount === 0) {
             return res.status(404).json({ error: "Record not found" });
         }
         res.json({ message: "Data successfully deleted" });
